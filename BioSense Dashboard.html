@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BioSense Dashboard</title>
+<style>
+:root{--bg:#f3f8f5;--card:#fff;--text:#1f2d27;--mute:#5b6b64;--line:#cfe3d8;--green:#2e8b57;--amber:#c98a10;--red:#c0392b;--head:#0f2e26;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1714;--card:#16231e;--text:#e6f0eb;--mute:#9db0a7;--line:#2a3d35;--green:#4fc287;--amber:#e3a935;--red:#ee6a5b;--head:#08130f}}
+:root[data-theme="dark"]{--bg:#0e1714;--card:#16231e;--text:#e6f0eb;--mute:#9db0a7;--line:#2a3d35;--green:#4fc287;--amber:#e3a935;--red:#ee6a5b;--head:#08130f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.4}
+header{background:var(--head);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;font-size:13px;opacity:.8}
+main{max-width:760px;margin:0 auto;padding:14px}
+.status{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.badge{padding:4px 12px;border-radius:99px;font-weight:700;font-size:14px;color:#fff;background:var(--green)}
+.badge.warn{background:var(--amber)}.badge.crit{background:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h2{margin:0 0 6px;font-size:13px;color:var(--mute);font-weight:600}
+.val{font-size:24px;font-weight:700}
+.unit{font-size:12px;color:var(--mute);font-weight:400}
+.sub{font-size:12px;color:var(--mute)}
+.sec{margin-bottom:12px}
+.sec h3{margin:0 0 8px;font-size:15px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs button,.btns button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:6px 10px;cursor:pointer}
+.tabs button.on{background:var(--green);color:#fff;border-color:var(--green)}
+svg{width:100%;height:150px;display:block}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pred{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pred input{flex:1;min-width:140px}
+.log{list-style:none;margin:0;padding:0;max-height:170px;overflow-y:auto;font-size:13px}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.ok{color:var(--green)}.bad{color:var(--red)}.wr{color:var(--amber)}
+.note{font-size:12px;color:var(--mute);text-align:center;padding:8px}
+@media (max-width:420px){.val{font-size:20px}}
+</style>
+</head>
+<body>
+<header><h1>BioSense</h1><p>Secure AI monitoring for a canteen biogas plant (demo with simulated data)</p></header>
+<main>
+<div class="status"><div><div style="font-weight:700">Digester health</div><div class="sub" id="msg">Starting…</div></div><span class="badge" id="badge">Healthy</span></div>
+
+<div class="grid">
+<div class="card"><h2>Temperature</h2><div class="val"><span id="t">–</span><span class="unit"> °C</span></div><div class="sub">Ideal 35–40</div></div>
+<div class="card"><h2>pH</h2><div class="val" id="p">–</div><div class="sub">Ideal 6.8–7.5</div></div>
+<div class="card"><h2>Methane</h2><div class="val"><span id="g">–</span><span class="unit"> %</span></div><div class="sub">Gas quality</div></div>
+</div>
+
+<div class="card sec">
+<h3>Live trend</h3>
+<div class="tabs" id="tabs"><button data-k="t" class="on">Temp</button><button data-k="p">pH</button><button data-k="g">Methane</button></div>
+<svg id="chart" viewBox="0 0 300 150" preserveAspectRatio="none" aria-label="Live trend chart"></svg>
+</div>
+
+<div class="card sec">
+<h3>Gas output predictor</h3>
+<div class="pred"><label for="feed">Daily food waste: <b id="fv">20</b> kg</label><input type="range" id="feed" min="5" max="60" value="20"></div>
+<div style="margin-top:8px">Predicted gas today: <b id="pg">–</b> m³ <span class="sub">(demo model using temperature and pH)</span></div>
+</div>
+
+<div class="card sec">
+<h3>Device security</h3>
+<div class="sub">Device biosense-01 · messages signed (HMAC) with a counter to block replays</div>
+<div style="margin-top:6px">Last message #<b id="n">0</b> · <span id="ver" class="ok">Signature verified</span></div>
+<ul class="log" id="seclog"></ul>
+<div class="btns"><button id="fault">Simulate digester fault</button><button id="tamper">Simulate tampered message</button><button id="reset">Reset</button></div>
+</div>
+
+<div class="card sec"><h3>Alerts</h3><ul class="log" id="alog"><li class="sub">No alerts yet</li></ul></div>
+<p class="note">Prototype for a design thinking project. All readings are simulated.</p>
+</main>
+<script>
+(function(){
+var N=40,key='t',fault=false,count=0,feed=20;
+var H={t:[],p:[],g:[]};
+var cfg={t:{min:20,max:45,lo:30,hi:45,c:'#e67e22'},p:{min:5,max:9,lo:6.5,hi:8,c:'#2e8b57'},g:{min:30,max:70,lo:45,hi:70,c:'#2980b9'}};
+var cur={t:36,p:7.1,g:58},lastState='ok';
+function r(a){return (Math.random()-.5)*a}
+function el(i){return document.getElementById(i)}
+function now(){return new Date().toLocaleTimeString()}
+function addLog(id,txt,cls){var u=el(id);if(u.firstChild&&u.firstChild.className==='sub'&&id==='alog')u.innerHTML='';var li=document.createElement('li');li.className=cls||'';li.textContent=now()+' – '+txt;u.insertBefore(li,u.firstChild);while(u.children.length>30)u.removeChild(u.lastChild)}
+function step(){
+ var tt=fault?27:36.5,pt=fault?5.8:7.1,gt=fault?38:58;
+ cur.t+=(tt-cur.t)*.12+r(.3);cur.p+=(pt-cur.p)*.1+r(.04);cur.g+=(gt-cur.g)*.1+r(.8);
+ accept(cur.t,cur.p,cur.g,true);
+}
+function accept(t,p,g,valid){
+ count++;el('n').textContent=count;
+ if(!valid){el('ver').textContent='Signature FAILED';el('ver').className='bad';addLog('seclog','Message rejected: bad signature, reading ignored','bad');addLog('alog','Possible tampering detected','bad');return}
+ el('ver').textContent='Signature verified';el('ver').className='ok';
+ H.t.push(t);H.p.push(p);H.g.push(g);for(var k in H)if(H[k].length>N)H[k].shift();
+ el('t').textContent=t.toFixed(1);el('p').textContent=p.toFixed(2);el('g').textContent=g.toFixed(0);
+ var bad=(t<30||t>45||p<6.5||p>8),warn=(t<34||t>41||p<6.8||p>7.6),s=bad?'crit':warn?'warn':'ok';
+ var b=el('badge');b.className='badge'+(s==='crit'?' crit':s==='warn'?' warn':'');b.textContent=s==='crit'?'Critical':s==='warn'?'Warning':'Healthy';
+ var m=s==='ok'?'All readings in range':(p<6.8?'Acidification risk: reduce feeding, add buffer':t<34?'Digester too cold: gas output falling':'Readings drifting');
+ el('msg').textContent=m;
+ if(s!==lastState){if(s!=='ok')addLog('alog',(s==='crit'?'CRITICAL: ':'Warning: ')+m,s==='crit'?'bad':'wr');else addLog('alog','Back to normal','ok');lastState=s}
+ predict();draw();
+}
+function predict(){
+ var t=cur.t,p=cur.p,f=Math.max(0,1-Math.abs(t-37)/12)*Math.max(0,1-Math.abs(p-7.2)/2.2);
+ el('pg').textContent=(feed*0.04*f*10).toFixed(2);
+}
+function draw(){
+ var c=cfg[key],d=H[key],s=el('chart'),w=300,h=150,out='';
+ var y=function(v){return h-8-((v-c.min)/(c.max-c.min))*(h-16)};
+ out+='<rect x="0" y="'+y(c.hi)+'" width="'+w+'" height="'+(y(c.lo)-y(c.hi))+'" fill="#2e8b57" opacity=".12"/>';
+ if(d.length>1){var pts=d.map(function(v,i){return (i/(N-1)*w).toFixed(1)+','+Math.max(4,Math.min(h-4,y(v))).toFixed(1)}).join(' ');
+ out+='<polyline points="'+pts+'" fill="none" stroke="'+c.c+'" stroke-width="2.5" vector-effect="non-scaling-stroke"/>'}
+ s.innerHTML=out;
+}
+el('tabs').addEventListener('click',function(e){var k=e.target.getAttribute('data-k');if(!k)return;key=k;[].forEach.call(el('tabs').children,function(b){b.className=b.getAttribute('data-k')===k?'on':''});draw()});
+el('feed').addEventListener('input',function(){feed=+this.value;el('fv').textContent=feed;predict()});
+el('fault').addEventListener('click',function(){fault=true;addLog('seclog','Fault simulated: pH and temperature dropping','wr')});
+el('tamper').addEventListener('click',function(){accept(40,9.5,90,false)});
+el('reset').addEventListener('click',function(){fault=false;addLog('seclog','Fault cleared','ok')});
+for(var i=0;i<15;i++){cur.t+=r(.3);cur.p+=r(.04);cur.g+=r(.8);accept(cur.t,cur.p,cur.g,true)}
+el('seclog').innerHTML='';count=15;el('n').textContent=count;
+setInterval(step,2000);
+})();
+</script>
+</body>
+</html>
